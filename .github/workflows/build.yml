@@ -1,0 +1,47 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy pywebview yt-dlp pyinstaller
+
+      - name: Download FFmpeg for Windows
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile "ffmpeg.zip"
+          Expand-Archive -Path "ffmpeg.zip" -DestinationPath "ffmpeg_extracted"
+          $binDir = Get-ChildItem -Path "ffmpeg_extracted" -Recurse -Directory -Filter "bin" | Select-Object -First 1
+          Copy-Item "$($binDir.FullName)\ffmpeg.exe" -Destination "."
+          Copy-Item "$($binDir.FullName)\ffprobe.exe" -Destination "."
+
+      - name: Build EXE folder with PyInstaller
+        run: |
+          pyinstaller --noconfirm --onedir --windowed --name "AutoShortsClipper" `
+            --collect-all webview `
+            --add-binary "ffmpeg.exe;." `
+            --add-binary "ffprobe.exe;." `
+            main.py
+
+      - name: Upload ready folder as Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoShortsClipper-Windows
+          path: dist/AutoShortsClipper/
